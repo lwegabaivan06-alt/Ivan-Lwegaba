@@ -1,0 +1,6 @@
+{
+  "name": "KDX CASH",
+  "description": "Investment and sales tracking platform with multi-currency deposits to MTN Mobile Money, Airtel Money, and Mastercard SIM cards, automated profit extraction, and secure authentication.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
