@@ -32,6 +32,7 @@ export const Header: React.FC = () => {
     totalCryptoValueUSD,
     totalCryptoValueUGX,
     totalNetWorthUGX,
+    startDepositFlow,
   } = useApp();
 
   const [isBalanceExpanded, setIsBalanceExpanded] = useState<boolean>(false);
@@ -44,9 +45,10 @@ export const Header: React.FC = () => {
     { id: 'overview', label: 'Overview' },
     { id: 'investments', label: 'Investments' },
     { id: 'sales', label: 'Sales Tracker' },
-    { id: 'deposit', label: 'Deposit & Exchange' },
+    { id: 'deposit', label: 'Deposit' },
     { id: 'profits', label: 'Profits & Payouts' },
     { id: 'trading', label: 'AI Crypto Trading' },
+    { id: 'virtual_account', label: 'Creator Treasury' },
     { id: 'cards', label: 'SIM & Cards' },
   ];
 
@@ -87,7 +89,13 @@ export const Header: React.FC = () => {
           return (
             <button
               key={item.id}
-              onClick={() => setActiveTab(item.id)}
+              onClick={() => {
+                if (item.id === 'deposit') {
+                  startDepositFlow();
+                } else {
+                  setActiveTab(item.id);
+                }
+              }}
               className={`whitespace-nowrap shrink-0 transition-colors py-1 relative ${
                 isActive
                   ? 'text-amber-400 font-semibold border-b-2 border-amber-400'
@@ -99,6 +107,11 @@ export const Header: React.FC = () => {
                 {item.id === 'trading' && (
                   <span className="px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-400 text-[10px] font-mono font-bold animate-pulse">
                     LIVE
+                  </span>
+                )}
+                {item.id === 'virtual_account' && (
+                  <span className="px-1.5 py-0.2 rounded bg-amber-400/20 text-amber-300 text-[10px] font-mono font-bold">
+                    CREATOR
                   </span>
                 )}
               </span>
@@ -262,8 +275,8 @@ export const Header: React.FC = () => {
               <div className="pt-2 border-t border-neutral-800 grid grid-cols-3 gap-2 text-xs">
                 <button
                   onClick={() => {
-                    setActiveTab('deposit');
                     setIsBalanceExpanded(false);
+                    startDepositFlow();
                   }}
                   className="p-2 rounded-lg bg-neutral-950 hover:bg-neutral-800 border border-neutral-800 text-center font-medium text-amber-400 transition-colors"
                 >
@@ -294,6 +307,16 @@ export const Header: React.FC = () => {
             </div>
           )}
         </div>
+
+        {/* 1-Tap Deposit Button with Direct PIN Transition */}
+        <button
+          onClick={startDepositFlow}
+          className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-neutral-950 bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 rounded-lg shadow-sm shadow-amber-500/10 transition-all active:scale-95"
+          title="Verify PIN & Deposit Funds"
+        >
+          <ArrowDownLeft className="w-3.5 h-3.5 stroke-[2.5]" />
+          <span className="hidden sm:inline">Deposit</span>
+        </button>
 
         {/* Milestone Alerts Button */}
         <button

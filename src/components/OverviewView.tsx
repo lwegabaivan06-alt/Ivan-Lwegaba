@@ -17,6 +17,7 @@ import {
   Coins,
   ShieldCheck,
   Sparkles,
+  Building,
 } from 'lucide-react';
 
 export const OverviewView: React.FC = () => {
@@ -35,6 +36,8 @@ export const OverviewView: React.FC = () => {
     totalCryptoValueUGX,
     aiEngineState,
     lastCryptoTick,
+    startDepositFlow,
+    creatorVirtualAccount,
   } = useApp();
 
   const [isMilestoneConfigOpen, setIsMilestoneConfigOpen] = useState<boolean>(false);
@@ -223,16 +226,58 @@ export const OverviewView: React.FC = () => {
         </div>
       </div>
 
+      {/* Creator Master Virtual Account Banner */}
+      <div className="p-4 rounded-xl bg-gradient-to-r from-neutral-900 via-neutral-900 to-amber-950/40 border border-amber-500/30 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-md">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-amber-400 text-neutral-950 flex items-center justify-center font-black text-sm shrink-0 shadow-sm">
+            <Building className="w-5 h-5 text-neutral-950" />
+          </div>
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-bold font-mono text-amber-400 uppercase tracking-wider">
+                Creator Master Treasury Account
+              </span>
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+              <span className="text-[10px] text-emerald-400 font-mono">Monitoring Incoming Deposits</span>
+            </div>
+            <div className="text-sm font-semibold text-white mt-0.5">
+              Available Virtual Cash: <span className="font-mono text-amber-400 font-bold">{formatUGX(creatorVirtualAccount.virtualBalanceUGX)}</span> ({formatCurrency(creatorVirtualAccount.virtualBalanceUGX, displayCurrency)})
+            </div>
+            <div className="text-[11px] text-neutral-400 font-mono">
+              Direct Destination: Personal MTN Mobile Money (<span className="text-white font-semibold">0780432933</span>)
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            onClick={() => setActiveTab('virtual_account')}
+            className="px-4 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-neutral-950 font-bold text-xs transition-all flex items-center gap-1.5 shadow-sm active:scale-95"
+          >
+            <ArrowUpRight className="w-3.5 h-3.5 stroke-[2.5]" />
+            <span>Withdraw Cash to 0780432933</span>
+          </button>
+        </div>
+      </div>
+
       {/* Quick Action Strip */}
       <div className="p-3 bg-neutral-900/60 border border-neutral-800 rounded-xl flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs text-neutral-400 font-medium">Quick Terminals:</span>
           <button
-            onClick={() => setActiveTab('deposit')}
-            className="px-3 py-1.5 text-xs font-semibold text-neutral-950 bg-amber-400 hover:bg-amber-300 rounded-lg transition-colors flex items-center gap-1.5 whitespace-nowrap"
+            onClick={startDepositFlow}
+            className="px-3 py-1.5 text-xs font-semibold text-neutral-950 bg-amber-400 hover:bg-amber-300 rounded-lg transition-colors flex items-center gap-1.5 whitespace-nowrap active:scale-95"
+            title="Tapping deposit directs you to verify your PIN code"
           >
             <ArrowDownLeft className="w-3.5 h-3.5" />
             Deposit from $5
+          </button>
+          <button
+            onClick={() => setActiveTab('virtual_account')}
+            className="px-3 py-1.5 text-xs font-semibold text-amber-300 bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 rounded-lg transition-colors flex items-center gap-1.5 whitespace-nowrap"
+          >
+            <Building className="w-3.5 h-3.5 text-amber-400" />
+            <span>Creator Treasury</span>
           </button>
           <button
             onClick={() => setActiveTab('trading')}

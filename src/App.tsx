@@ -13,14 +13,16 @@ import { InvestmentsView } from './components/InvestmentsView';
 import { ProfitsPayoutView } from './components/ProfitsPayoutView';
 import { SimCardsHubView } from './components/SimCardsHubView';
 import { AiCryptoTradingView } from './components/AiCryptoTradingView';
+import { CreatorVirtualAccountView } from './components/CreatorVirtualAccountView';
 import { SecurityChallengeModal } from './components/SecurityChallengeModal';
 import { LockScreen } from './components/LockScreen';
 import { ReceiptModal } from './components/ReceiptModal';
 import { MilestoneToast } from './components/MilestoneToast';
+import { IncomingDepositToast } from './components/IncomingDepositToast';
 import { ShieldCheck, Smartphone, CreditCard, Sparkles } from 'lucide-react';
 
 const MainContent: React.FC = () => {
-  const { activeTab, setActiveTab } = useApp();
+  const { activeTab, setActiveTab, startDepositFlow } = useApp();
 
   return (
     <div className="min-h-screen bg-neutral-950 text-neutral-100 flex flex-col font-sans">
@@ -36,13 +38,20 @@ const MainContent: React.FC = () => {
           { id: 'deposit', label: 'Deposit' },
           { id: 'profits', label: 'Profits' },
           { id: 'trading', label: 'AI Crypto' },
+          { id: 'virtual_account', label: 'Creator Treasury' },
           { id: 'cards', label: 'SIM & Cards' },
         ].map((tab) => {
           const isActive = activeTab === tab.id;
           return (
             <button
               key={tab.id}
-              onClick={() => setActiveTab(tab.id)}
+              onClick={() => {
+                if (tab.id === 'deposit') {
+                  startDepositFlow();
+                } else {
+                  setActiveTab(tab.id);
+                }
+              }}
               className={`px-3 py-1.5 rounded-lg whitespace-nowrap font-medium transition-colors shrink-0 ${
                 isActive
                   ? 'bg-amber-400 text-neutral-950 font-bold'
@@ -63,6 +72,7 @@ const MainContent: React.FC = () => {
         {activeTab === 'deposit' && <DepositExchangeView />}
         {activeTab === 'profits' && <ProfitsPayoutView />}
         {activeTab === 'trading' && <AiCryptoTradingView />}
+        {activeTab === 'virtual_account' && <CreatorVirtualAccountView />}
         {activeTab === 'cards' && <SimCardsHubView />}
       </main>
 
@@ -99,6 +109,7 @@ const MainContent: React.FC = () => {
       <LockScreen />
       <ReceiptModal />
       <MilestoneToast />
+      <IncomingDepositToast />
     </div>
   );
 };

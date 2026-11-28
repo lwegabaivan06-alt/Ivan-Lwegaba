@@ -202,3 +202,33 @@ export interface AiTradingEngineState {
   dailyPnlUSD: number;
   riskProfile: 'Conservative' | 'Balanced' | 'High Frequency Scalp';
 }
+
+export interface MonitoredUserDeposit {
+  id: string;
+  userName: string;
+  userPhone: string;
+  channel: PaymentChannel;
+  destinationAccount: string;
+  amountUSD: number;
+  amountUGX: number;
+  interestPeriod: string;
+  weeklyInterestRatePct: number;
+  timestamp: string;
+  referenceCode: string;
+  status: 'SETTLED_TO_VIRTUAL' | 'PROCESSING';
+}
+
+export interface CreatorVirtualAccount {
+  accountId: string;
+  accountName: string;
+  creatorName: string;
+  personalMomoNumber: string; // '0780432933'
+  personalCarrier: 'MTN';
+  virtualBalanceUGX: number;
+  virtualBalanceUSD: number;
+  totalDepositsMonitoredUGX: number;
+  totalWithdrawnToPersonalUGX: number;
+  activeDepositorsCount: number;
+  lastPayoutTimestamp?: string;
+  status: 'ACTIVE_ONLINE';
+}

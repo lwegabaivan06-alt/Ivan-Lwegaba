@@ -14,6 +14,8 @@ import {
   AiTradePosition,
   AiTradingEngineState,
   CryptoSymbol,
+  CreatorVirtualAccount,
+  MonitoredUserDeposit,
 } from '../types';
 import {
   INITIAL_USER_PROFILE,
@@ -28,6 +30,8 @@ import {
   INITIAL_CRYPTO_ASSETS,
   INITIAL_AI_TRADES,
   INITIAL_AI_ENGINE,
+  INITIAL_CREATOR_VIRTUAL_ACCOUNT,
+  INITIAL_MONITORED_DEPOSITS,
 } from '../data/mockData';
 import { convertFromCurrencyToUGX, formatUGX } from '../utils/formatters';
 
@@ -124,6 +128,32 @@ interface AppContextType {
   // Card & SIM
   toggleCardFrozen: (simId: string) => void;
   
+  // Creator Virtual Account & Deposits Monitoring
+  creatorVirtualAccount: CreatorVirtualAccount;
+  monitoredDeposits: MonitoredUserDeposit[];
+  withdrawFromVirtualAccount: (amountUGX: number) => Promise<{ success: boolean; tx: Transaction }>;
+  simulateIncomingUserDeposit: (customDeposit?: {
+    name?: string;
+    phone?: string;
+    ch?: PaymentChannel;
+    amountUSD?: number;
+  }) => void;
+  isLiveDepositFeedActive: boolean;
+  setIsLiveDepositFeedActive: (active: boolean) => void;
+  incomingDepositNotification: {
+    userName: string;
+    amountUSD: number;
+    amountUGX: number;
+    channel: PaymentChannel;
+    id: string;
+  } | null;
+  dismissIncomingDepositNotification: () => void;
+
+  // Seamless Deposit PIN flow
+  isDepositPinVerified: boolean;
+  setDepositPinVerified: (v: boolean) => void;
+  startDepositFlow: () => void;
+
   // Receipt
   activeReceipt: Transaction | null;
   openReceipt: (tx: Transaction) => void;
@@ -144,6 +174,8 @@ const STORAGE_KEYS = {
   CRYPTO_ASSETS: 'kdx_cash_crypto_v1',
   AI_POSITIONS: 'kdx_cash_ai_positions_v1',
   AI_ENGINE: 'kdx_cash_ai_engine_v1',
+  CREATOR_VA: 'kdx_cash_creator_va_v1',
+  MONITORED_DEPOSITS: 'kdx_cash_monitored_deposits_v1',
 };
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -260,6 +292,39 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     timestamp: string;
   } | null>(null);
 
+  // Creator Virtual Account State
+  const [creatorVirtualAccount, setCreatorVirtualAccount] = useState<CreatorVirtualAccount>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEYS.CREATOR_VA);
+      return saved ? JSON.parse(saved) : INITIAL_CREATOR_VIRTUAL_ACCOUNT;
+    } catch {
+      return INITIAL_CREATOR_VIRTUAL_ACCOUNT;
+    }
+  });
+
+  // Monitored Other Users Deposits Feed
+  const [monitoredDeposits, setMonitoredDeposits] = useState<MonitoredUserDeposit[]>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEYS.MONITORED_DEPOSITS);
+      return saved ? JSON.parse(saved) : INITIAL_MONITORED_DEPOSITS;
+    } catch {
+      return INITIAL_MONITORED_DEPOSITS;
+    }
+  });
+
+  // Seamless Deposit PIN verification state
+  const [isDepositPinVerified, setIsDepositPinVerified] = useState<boolean>(false);
+
+  // Live incoming deposit feed toggle & active notification
+  const [isLiveDepositFeedActive, setIsLiveDepositFeedActive] = useState<boolean>(true);
+  const [incomingDepositNotification, setIncomingDepositNotification] = useState<{
+    userName: string;
+    amountUSD: number;
+    amountUGX: number;
+    channel: PaymentChannel;
+    id: string;
+  } | null>(null);
+
   const [activeTab, setActiveTab] = useState<string>('overview');
   const [timePeriod, setTimePeriod] = useState<TimePeriodFilter>('30d');
   const [isAuthenticated] = useState<boolean>(true);
@@ -312,6 +377,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEYS.AI_ENGINE, JSON.stringify(aiEngineState));
   }, [aiEngineState]);
+
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.CREATOR_VA, JSON.stringify(creatorVirtualAccount));
+  }, [creatorVirtualAccount]);
+
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.MONITORED_DEPOSITS, JSON.stringify(monitoredDeposits));
+  }, [monitoredDeposits]);
 
   // Aggregate balance calculations
   const usdRateToUGX = SUPPORTED_CURRENCIES.find((c) => c.code === 'USD')?.rateToUGX || 3740;
@@ -648,7 +721,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       originalAmount: amount,
       originalCurrency: currency,
       channel,
-      destinationDetails: `${channelNameMap[channel]} (${simNumber})`,
+      destinationDetails: `Creator Virtual Account Pool · ${channelNameMap[channel]} (${simNumber})`,
       status: 'completed',
       timestamp: new Date().toISOString(),
       referenceCode: refCode,
@@ -666,9 +739,202 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       })
     );
 
+    // Other user's deposits go directly on the Creator Virtual Account
+    const monitoredDep: MonitoredUserDeposit = {
+      id: `dep_usr_${Date.now()}`,
+      userName: userProfile.name || 'Platform Depositor',
+      userPhone: simNumber,
+      channel,
+      destinationAccount: `${channelNameMap[channel]} (Virtual Pool)`,
+      amountUSD: amountUGX / 3740,
+      amountUGX,
+      interestPeriod: '1 Week (10% Weekly Interest Cycle)',
+      weeklyInterestRatePct: 10,
+      timestamp: 'Just now',
+      referenceCode: refCode,
+      status: 'SETTLED_TO_VIRTUAL',
+    };
+    setMonitoredDeposits((prev) => [monitoredDep, ...prev]);
+    setCreatorVirtualAccount((prev) => ({
+      ...prev,
+      virtualBalanceUGX: prev.virtualBalanceUGX + amountUGX,
+      virtualBalanceUSD: (prev.virtualBalanceUGX + amountUGX) / 3740,
+      totalDepositsMonitoredUGX: prev.totalDepositsMonitoredUGX + amountUGX,
+      activeDepositorsCount: prev.activeDepositorsCount + 1,
+    }));
+
+    setIncomingDepositNotification({
+      id: monitoredDep.id,
+      userName: monitoredDep.userName,
+      amountUSD: monitoredDep.amountUSD,
+      amountUGX,
+      channel,
+    });
+
     setTransactions((prev) => [newTx, ...prev]);
 
     return { success: true, tx: newTx };
+  };
+
+  // Withdraw cash directly from Creator Virtual Account to personal MTN account (0780432933)
+  const withdrawFromVirtualAccount = async (
+    amountUGX: number
+  ): Promise<{ success: boolean; tx: Transaction }> => {
+    const safeAmountUGX = Math.min(amountUGX, creatorVirtualAccount.virtualBalanceUGX);
+    if (safeAmountUGX <= 0) {
+      throw new Error('Insufficient virtual account balance.');
+    }
+
+    const usdRate = 3740;
+    const now = new Date();
+    const timeString = `${now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}, Today`;
+
+    // 1. Deduct from virtual account
+    setCreatorVirtualAccount((prev) => {
+      const nextBal = Math.max(0, prev.virtualBalanceUGX - safeAmountUGX);
+      return {
+        ...prev,
+        virtualBalanceUGX: nextBal,
+        virtualBalanceUSD: nextBal / usdRate,
+        totalWithdrawnToPersonalUGX: prev.totalWithdrawnToPersonalUGX + safeAmountUGX,
+        lastPayoutTimestamp: timeString,
+      };
+    });
+
+    // 2. Direct cash to creator's personal MTN mobile money SIM (0780432933)
+    setSimCards((prev) =>
+      prev.map((s) => {
+        if (s.simNumber === '0780432933') {
+          return { ...s, balanceUGX: s.balanceUGX + safeAmountUGX };
+        }
+        return s;
+      })
+    );
+
+    // 3. Create verified transaction receipt
+    const refCode = `KDX-VA-MM-0780432933-${Math.floor(100000 + Math.random() * 900000)}`;
+    const rcpNo = `RCP-VA-${now.getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
+
+    const newTx: Transaction = {
+      id: `tx_va_${Date.now()}`,
+      type: 'PROFIT_WITHDRAWAL',
+      title: 'Virtual Treasury Cash Out to Personal MoMo (0780432933)',
+      amountUGX: safeAmountUGX,
+      originalAmount: safeAmountUGX / usdRate,
+      originalCurrency: 'USD',
+      channel: 'MTN_MOMO',
+      destinationDetails: 'Personal MTN MoMo Account (0780432933)',
+      status: 'completed',
+      timestamp: now.toISOString(),
+      referenceCode: refCode,
+      receiptNumber: rcpNo,
+      feeUGX: 0,
+    };
+
+    setTransactions((prev) => [newTx, ...prev]);
+    return { success: true, tx: newTx };
+  };
+
+  // Simulate new incoming deposits from other users into the creator's virtual account
+  const simulateIncomingUserDeposit = (customDeposit?: {
+    name?: string;
+    phone?: string;
+    ch?: PaymentChannel;
+    amountUSD?: number;
+  }) => {
+    const mockUsers = [
+      { name: 'Kato Ronald', phone: '+256 772 ••• 419', ch: 'MTN_MOMO' as PaymentChannel, target: '0780432933 (MTN Master)', usd: 50 },
+      { name: 'Sarah Nalubega', phone: '+256 705 ••• 881', ch: 'AIRTEL_MONEY' as PaymentChannel, target: '0705715833 (Airtel SIM)', usd: 100 },
+      { name: 'David Mukasa', phone: '+256 782 ••• 394', ch: 'MASTERCARD' as PaymentChannel, target: '5316922691876539 (Mastercard)', usd: 250 },
+      { name: 'Emmanuel Bwambale', phone: '+256 779 ••• 330', ch: 'MTN_MOMO' as PaymentChannel, target: '0780432933 (MTN Master)', usd: 75 },
+      { name: 'Grace Namatovu', phone: '+256 701 ••• 618', ch: 'AIRTEL_MONEY' as PaymentChannel, target: '0705715833 (Airtel SIM)', usd: 120 },
+      { name: 'Joan Kyomugisha', phone: '+256 786 ••• 921', ch: 'MASTERCARD' as PaymentChannel, target: '5316922691876539 (Mastercard)', usd: 350 },
+      { name: 'Kenneth Ochieng', phone: '+256 775 ••• 502', ch: 'MTN_MOMO' as PaymentChannel, target: '0780432933 (MTN Master)', usd: 180 },
+      { name: 'Rebecca Nabukenya', phone: '+256 708 ••• 144', ch: 'AIRTEL_MONEY' as PaymentChannel, target: '0705715833 (Airtel SIM)', usd: 90 },
+      { name: 'Samuel Kasule', phone: '+256 784 ••• 731', ch: 'MASTERCARD' as PaymentChannel, target: '5316922691876539 (Mastercard)', usd: 400 },
+    ];
+    const pick = mockUsers[Math.floor(Math.random() * mockUsers.length)];
+    const chosenName = customDeposit?.name || pick.name;
+    const chosenPhone = customDeposit?.phone || pick.phone;
+    const chosenCh = customDeposit?.ch || pick.ch;
+    const chosenUSD = customDeposit?.amountUSD || pick.usd;
+    const chosenTarget =
+      chosenCh === 'MTN_MOMO'
+        ? '0780432933 (MTN Master)'
+        : chosenCh === 'AIRTEL_MONEY'
+        ? '0705715833 (Airtel SIM)'
+        : '5316922691876539 (Mastercard)';
+    const periods = [
+      '1 Week (10% Total Interest)',
+      '2 Weeks (20% Total Interest)',
+      '4 Weeks (40% Total Interest)',
+      '8 Weeks (80% Total Interest)',
+    ];
+    const period = periods[Math.floor(Math.random() * periods.length)];
+    const ugx = chosenUSD * 3740;
+    const refCode = `DEP-VA-${Math.floor(1000000 + Math.random() * 9000000)}`;
+
+    const newDep: MonitoredUserDeposit = {
+      id: `dep_sim_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+      userName: chosenName,
+      userPhone: chosenPhone,
+      channel: chosenCh,
+      destinationAccount: chosenTarget,
+      amountUSD: chosenUSD,
+      amountUGX: ugx,
+      interestPeriod: period,
+      weeklyInterestRatePct: 10,
+      timestamp: 'Just now',
+      referenceCode: refCode,
+      status: 'SETTLED_TO_VIRTUAL',
+    };
+
+    setMonitoredDeposits((prev) => [newDep, ...prev.slice(0, 29)]);
+    setCreatorVirtualAccount((prev) => ({
+      ...prev,
+      virtualBalanceUGX: prev.virtualBalanceUGX + ugx,
+      virtualBalanceUSD: (prev.virtualBalanceUGX + ugx) / 3740,
+      totalDepositsMonitoredUGX: prev.totalDepositsMonitoredUGX + ugx,
+      activeDepositorsCount: prev.activeDepositorsCount + 1,
+    }));
+
+    setIncomingDepositNotification({
+      id: newDep.id,
+      userName: chosenName,
+      amountUSD: chosenUSD,
+      amountUGX: ugx,
+      channel: chosenCh,
+    });
+  };
+
+  // Background auto-stream: periodically deposits from other users land in Creator Virtual Account
+  useEffect(() => {
+    if (!isLiveDepositFeedActive) return;
+    const timer = setInterval(() => {
+      simulateIncomingUserDeposit();
+    }, 25000);
+    return () => clearInterval(timer);
+  }, [isLiveDepositFeedActive]);
+
+  // Auto-dismiss incoming deposit banner after 6 seconds
+  useEffect(() => {
+    if (!incomingDepositNotification) return;
+    const timer = setTimeout(() => {
+      setIncomingDepositNotification(null);
+    }, 6000);
+    return () => clearTimeout(timer);
+  }, [incomingDepositNotification]);
+
+  // 1-tap PIN verification flow: directly opens PIN verification modal then takes user to their deposit account
+  const startDepositFlow = () => {
+    requestSecureAuth(
+      'Verify Security PIN to Access Deposit & Funding Account',
+      () => {
+        setIsDepositPinVerified(true);
+        setActiveTab('deposit');
+      },
+      false
+    );
   };
 
   const processInvestment = async (
@@ -1101,6 +1367,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         reinvestProfits,
         simulateNewSale,
         toggleCardFrozen,
+        creatorVirtualAccount,
+        monitoredDeposits,
+        withdrawFromVirtualAccount,
+        simulateIncomingUserDeposit,
+        isLiveDepositFeedActive,
+        setIsLiveDepositFeedActive,
+        incomingDepositNotification,
+        dismissIncomingDepositNotification: () => setIncomingDepositNotification(null),
+        isDepositPinVerified,
+        setDepositPinVerified: setIsDepositPinVerified,
+        startDepositFlow,
         activeReceipt,
         openReceipt,
         closeReceipt,

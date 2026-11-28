@@ -28,6 +28,8 @@ export const DepositExchangeView: React.FC = () => {
     processDeposit,
     requestSecureAuth,
     openReceipt,
+    isDepositPinVerified,
+    setDepositPinVerified,
   } = useApp();
 
   // Requirements: Minimum deposit is $5; authorized target accounts: Mastercard (5316922691876539), MTN (0780432933), Airtel (0705715833)
@@ -84,7 +86,6 @@ export const DepositExchangeView: React.FC = () => {
       return;
     }
 
-    // Step 1: Secure authentication verification
     const channelLabel =
       selectedChannel === 'MASTERCARD'
         ? 'Mastercard (5316922691876539)'
@@ -92,13 +93,19 @@ export const DepositExchangeView: React.FC = () => {
         ? 'MTN SIM (0780432933)'
         : 'Airtel Money SIM (0705715833)';
 
-    requestSecureAuth(
-      `Authorize Deposit of ${selectedCurrency} ${depositAmount.toLocaleString()} to ${channelLabel}`,
-      () => {
-        executeSimCarrierPush();
-      },
-      false
-    );
+    // Seamless PIN verification: If already verified, directly push carrier USSD, otherwise prompt PIN
+    if (isDepositPinVerified) {
+      executeSimCarrierPush();
+    } else {
+      requestSecureAuth(
+        `Verify PIN Code to Authorize Deposit of ${selectedCurrency} ${depositAmount.toLocaleString()} to ${channelLabel}`,
+        () => {
+          setDepositPinVerified(true);
+          executeSimCarrierPush();
+        },
+        false
+      );
+    }
   };
 
   const executeSimCarrierPush = () => {
@@ -116,7 +123,7 @@ export const DepositExchangeView: React.FC = () => {
             selectedSimId,
             '5316922691876539'
           );
-          setStatusFeedback('Deposit successfully credited to Mastercard (5316922691876539)! Weekly 10% interest cycle active.');
+          setStatusFeedback('Deposit successfully credited to Virtual Account pool via Mastercard (5316922691876539)! Weekly 10% interest cycle active in Creator Virtual Treasury.');
           openReceipt(res.tx);
         }, 1200);
       }, 1200);
@@ -136,7 +143,7 @@ export const DepositExchangeView: React.FC = () => {
             selectedSimId,
             targetPhone
           );
-          setStatusFeedback(`Deposit credited directly to ${carrier} (${targetPhone})! Weekly 10% interest cycle active.`);
+          setStatusFeedback(`Deposit credited directly to Virtual Account pool via ${carrier} (${targetPhone})! Weekly 10% interest cycle active in Creator Virtual Treasury.`);
           openReceipt(res.tx);
         }, 1300);
       }, 1200);
@@ -146,13 +153,92 @@ export const DepositExchangeView: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Page Title */}
-      <div className="pb-3 border-b border-neutral-800">
-        <h1 className="text-xl font-bold tracking-tight text-white">
-          Direct Multi-Currency Deposit Gateway
-        </h1>
-        <p className="text-xs text-neutral-400 mt-0.5">
-          Deposits route directly to authorized accounts: MTN <strong className="text-amber-400 font-mono">0780432933</strong>, Airtel <strong className="text-amber-400 font-mono">0705715833</strong>, and Mastercard <strong className="text-amber-400 font-mono">5316922691876539</strong> with 10% weekly interest accrual
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-neutral-800">
+        <div>
+          <h1 className="text-xl font-bold tracking-tight text-white">
+            Direct Multi-Currency Deposit Gateway
+          </h1>
+          <p className="text-xs text-neutral-400 mt-0.5">
+            Deposits route directly to authorized accounts: MTN <strong className="text-amber-400 font-mono">0780432933</strong>, Airtel <strong className="text-amber-400 font-mono">0705715833</strong>, and Mastercard <strong className="text-amber-400 font-mono">5316922691876539</strong> with 10% weekly interest accrual
+          </p>
+        </div>
+
+        <button
+          onClick={() =>
+            requestSecureAuth(
+              'Verify Account PIN Code',
+              () => setDepositPinVerified(true),
+              false
+            )
+          }
+          className={`px-3 py-1.5 rounded-lg font-bold text-xs transition-colors shrink-0 flex items-center gap-1.5 ${
+            isDepositPinVerified
+              ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+              : 'bg-amber-400 text-neutral-950 hover:bg-amber-300 shadow-sm'
+          }`}
+        >
+          {isDepositPinVerified ? (
+            <>
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              <span>PIN Verified</span>
+            </>
+          ) : (
+            <>
+              <Lock className="w-3.5 h-3.5" />
+              <span>Verify PIN Code</span>
+            </>
+          )}
+        </button>
+      </div>
+
+      {/* 1-Tap PIN Verification Gateway Status Banner */}
+      <div
+        className={`p-4 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs transition-all ${
+          isDepositPinVerified
+            ? 'bg-emerald-950/40 border-emerald-500/30 text-emerald-200'
+            : 'bg-amber-950/40 border-amber-500/30 text-amber-200'
+        }`}
+      >
+        <div className="flex items-center gap-3">
+          <div
+            className={`w-9 h-9 rounded-lg flex items-center justify-center font-bold shrink-0 ${
+              isDepositPinVerified
+                ? 'bg-emerald-500/20 text-emerald-400'
+                : 'bg-amber-500/20 text-amber-400'
+            }`}
+          >
+            {isDepositPinVerified ? <CheckCircle2 className="w-5 h-5" /> : <Lock className="w-5 h-5" />}
+          </div>
+          <div>
+            <div className="font-bold text-sm text-white">
+              {isDepositPinVerified
+                ? 'Account PIN Code Verified · Direct Authorization Active'
+                : 'Account PIN Code Verification Ready'}
+            </div>
+            <div className="text-[11px] text-neutral-400 mt-0.5">
+              {isDepositPinVerified
+                ? 'Your 4-digit security PIN is verified. Direct carrier clearing to MTN, Airtel & Mastercard is unlocked.'
+                : 'Tapping deposit immediately directs you to verify your PIN code for authorized instant deposit.'}
+            </div>
+          </div>
+        </div>
+
+        <button
+          onClick={() =>
+            requestSecureAuth(
+              'Verify Account Security PIN',
+              () => setDepositPinVerified(true),
+              false
+            )
+          }
+          className={`px-3 py-1.5 rounded-lg font-bold text-xs transition-colors shrink-0 ${
+            isDepositPinVerified
+              ? 'bg-neutral-800 text-neutral-300 hover:text-white'
+              : 'bg-amber-400 text-neutral-950 hover:bg-amber-300 shadow-sm'
+          }`}
+        >
+          {isDepositPinVerified ? 'Re-verify PIN' : 'Verify PIN Code (1-Tap)'}
+        </button>
       </div>
 
       {copiedNumber && (
@@ -442,18 +528,28 @@ export const DepositExchangeView: React.FC = () => {
 
             {/* Recipient Account Details Confirm */}
             <div className="space-y-2 pt-2">
-              <label className="block text-xs font-medium text-neutral-300">
-                Confirmed Destination Account Number
-              </label>
-              <div className="p-3 bg-neutral-950 border border-neutral-800 rounded-lg flex items-center justify-between">
-                <span className="font-mono text-sm font-bold text-amber-400 tracking-wider">
-                  {selectedChannel === 'MASTERCARD'
-                    ? '5316922691876539 (Mastercard)'
-                    : selectedChannel === 'MTN_MOMO'
-                    ? '0780432933 (MTN MoMo Number)'
-                    : '0705715833 (Airtel Money Number)'}
+              <div className="flex items-center justify-between text-xs">
+                <label className="font-medium text-neutral-300">
+                  Confirmed Destination Account & Routing
+                </label>
+                <span className="text-[11px] font-mono text-amber-400 font-semibold">
+                  Routes to Virtual Account Pool
                 </span>
-                <span className="text-[11px] font-mono text-emerald-400">
+              </div>
+              <div className="p-3 bg-neutral-950 border border-neutral-800 rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <span className="font-mono text-sm font-bold text-amber-400 tracking-wider">
+                    {selectedChannel === 'MASTERCARD'
+                      ? '5316922691876539 (Mastercard)'
+                      : selectedChannel === 'MTN_MOMO'
+                      ? '0780432933 (MTN MoMo Number)'
+                      : '0705715833 (Airtel Money Number)'}
+                  </span>
+                  <div className="text-[11px] text-neutral-400 mt-0.5">
+                    Settles directly to Creator Virtual Account Float (10% Weekly ROI)
+                  </div>
+                </div>
+                <span className="text-[11px] font-mono text-emerald-400 shrink-0">
                   Verified Authorized Route
                 </span>
               </div>
